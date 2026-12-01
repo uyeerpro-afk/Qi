@@ -1,0 +1,506 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "A user of the application",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "uniqueId": { "type": "string" },
+        "name": { "type": "string" },
+        "phone": { "type": "string" },
+        "email": { "type": "string" },
+        "avatar": { "type": "string" },
+        "isOnline": { "type": "boolean" },
+        "lastSeen": { "type": "number" },
+        "isAdmin": { "type": "boolean" },
+        "isSubAdmin": { "type": "boolean" },
+        "isBanned": { "type": "boolean" },
+        "walletBalance": { "type": "number" },
+        "usdtBalance": { "type": "number" },
+        "usdtAddress": { "type": "string" },
+        "walletAddress": { "type": "string" },
+        "walletPin": { "type": "string" },
+        "adminPin": { "type": "string" },
+        "shareLocation": { "type": "boolean" },
+        "location": { "type": "object" },
+        "locationUpdatedAt": { "type": "number" },
+        "readReceiptsEnabled": { "type": "boolean" },
+        "readReceiptsEnabledAt": { "type": "number" },
+        "hiddenReadReceiptUsers": { "type": "array", "items": { "type": "string" } },
+        "personalTextExpansions": { "type": "array", "description": "User-defined personal text expansion shortcuts" },
+        "personalTextExpansionsUpdatedAt": { "type": "number" },
+        "archivedChats": { "type": "array", "items": { "type": "string" } },
+        "mutedChats": { "type": "object", "description": "Map of chatId to mute expiry epoch ms (-1 = forever)" },
+        "manuallyUnreadChats": { "type": "object", "description": "Map of chatId to boolean for manually marked unread chats" },
+        "chatWallpapers": { "type": "object", "description": "Global and per-chat custom wallpaper configuration" },
+        "chatBubbleThemes": { "type": "object", "description": "Global and per-chat custom bubble color theme IDs" },
+        "doubleTapEmoji": { "type": "string", "description": "User-preferred default emoji for double-tap message reactions" }
+      },
+      "required": ["id", "name", "phone", "avatar", "isOnline", "isAdmin", "isBanned", "walletBalance"]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "A chat message",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "chatId": { "type": "string" },
+        "senderId": { "type": "string" },
+        "receiverId": { "type": "string" },
+        "type": { "type": "string", "enum": ["text", "image", "voice", "video", "file", "qcoin_transfer", "location", "media_album", "sticker", "gif"] },
+        "content": { "type": "string" },
+        "fileName": { "type": "string" },
+        "amount": { "type": "number" },
+        "currency": { "type": "string", "enum": ["QC", "USDT"] },
+        "timestamp": { "type": "number" },
+        "status": { "type": "string", "enum": ["sent", "delivered", "read"] },
+        "isDeleted": { "type": "boolean" },
+        "deletedBy": { "type": "array", "items": { "type": "string" } },
+        "isForwarded": { "type": "boolean" },
+        "transcription": { "type": "string" },
+        "readAt": { "type": "number" },
+        "deliveredAt": { "type": "number" },
+        "deliveredTo": { "type": "object", "description": "Map of userId to delivery timestamp" },
+        "readBy": { "type": "object", "description": "Map of userId to read timestamp" },
+        "mentions": { "type": "array", "items": { "type": "string" } },
+        "locationData": { "type": "object", "description": "Shared coordinates and optional location label" },
+        "mediaItems": { "type": "array", "description": "Grouped media album items" },
+        "waveform": { "type": "array", "description": "Sampled normalized voice waveform bars" },
+        "stickerId": { "type": "string" },
+        "gifId": { "type": "string" },
+        "gifTitle": { "type": "string" },
+        "fontConfig": { "type": "object", "description": "Optional font family, style, decoration, effect, and size settings" }
+      },
+      "required": ["id", "chatId", "senderId", "type", "content", "timestamp", "status"]
+    },
+    "Call": {
+      "title": "Call",
+      "description": "A video or audio call",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "callerId": { "type": "string" },
+        "receiverId": { "type": "string" },
+        "type": { "type": "string", "enum": ["audio", "video"] },
+        "status": { "type": "string", "enum": ["ringing", "answered", "ended", "rejected"] },
+        "timestamp": { "type": "number" },
+        "offer": { "type": "object" },
+        "answer": { "type": "object" },
+        "callerCandidates": { "type": "array" },
+        "receiverCandidates": { "type": "array" }
+      },
+      "required": ["id", "callerId", "receiverId", "type", "status", "timestamp"]
+    },
+    "Chat": {
+      "title": "Chat",
+      "description": "A chat conversation",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "isGroup": { "type": "boolean" },
+        "name": { "type": "string" },
+        "avatar": { "type": "string" },
+        "admins": { "type": "array", "items": { "type": "string" } },
+        "creator": { "type": "string" },
+        "onlyAdminsCanPost": { "type": "boolean" },
+        "participants": { "type": "array", "items": { "type": "string" } },
+        "updatedAt": { "type": "number" },
+        "lastMessage": { "$ref": "#/entities/Message" },
+        "isMarketChat": { "type": "boolean" },
+        "productId": { "type": "string" },
+        "productTitle": { "type": "string" }
+      },
+      "required": ["id", "isGroup", "participants", "updatedAt"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "A wallet transaction",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "senderId": { "type": "string" },
+        "receiverId": { "type": "string" },
+        "amount": { "type": "number" },
+        "currency": { "type": "string", "enum": ["QC", "USDT"] },
+        "type": { "type": "string", "enum": ["transfer", "mint", "burn"] },
+        "timestamp": { "type": "number" }
+      },
+      "required": ["id", "senderId", "receiverId", "amount", "type", "timestamp"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "A product in the market",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "price": { "type": "number" },
+        "currency": { "type": "string", "enum": ["QC", "USDT"] },
+        "category": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "sellerId": { "type": "string" },
+        "sellerName": { "type": "string" },
+        "sellerPhone": { "type": "string" },
+        "sellerCity": { "type": "string" },
+        "sellerNeighborhood": { "type": "string" },
+        "timestamp": { "type": "number" },
+        "deliveryAvailable": { "type": "boolean" },
+        "deliveryFee": { "type": "number" },
+        "adminBadge": { "type": "string" },
+        "adminBadgeText": { "type": "string" }
+      },
+      "required": ["id", "title", "description", "price", "currency", "category", "imageUrl", "sellerId", "sellerName", "sellerPhone", "sellerCity", "sellerNeighborhood", "timestamp"]
+    },
+    "Ad": {
+      "title": "Ad",
+      "description": "An advertisement",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "type": { "type": "string", "enum": ["image", "video", "audio"] },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "sellerId": { "type": "string" },
+        "mediaUrl": { "type": "string" },
+        "active": { "type": "boolean" },
+        "timestamp": { "type": "number" }
+      },
+      "required": ["id", "type", "title", "sellerId", "mediaUrl", "active", "timestamp"]
+    },
+    "Settings": {
+      "title": "Settings",
+      "description": "System settings",
+      "type": "object",
+      "properties": {
+        "depositAddresses": { "type": "object" },
+        "textExpansions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "string" },
+              "shortcut": { "type": "string" },
+              "fullText": { "type": "string" },
+              "enabled": { "type": "boolean" },
+              "createdAt": { "type": "number" },
+              "updatedAt": { "type": "number" },
+              "createdBy": { "type": "string" }
+            },
+            "required": ["id", "shortcut", "fullText", "enabled"]
+          }
+        },
+        "textExpansionsInitialized": { "type": "boolean" },
+        "textExpansionsUpdatedAt": { "type": "number" }
+      }
+    },
+    "Test": {
+      "title": "Test",
+      "description": "Test connection",
+      "type": "object",
+      "properties": {
+        "connection": { "type": "boolean" }
+      }
+    },
+    "MediaFile": {
+      "title": "MediaFile",
+      "description": "Cross-user media file stored in chunks",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "type": { "type": "string" },
+        "size": { "type": "number" },
+        "totalChunks": { "type": "number" },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["id", "type", "size", "totalChunks", "createdAt"]
+    },
+    "DeliveryCarrier": {
+      "title": "DeliveryCarrier",
+      "description": "An admin-registered delivery and shipping carrier",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "phone": { "type": "string" },
+        "status": { "type": "string", "enum": ["active", "suspended", "pending"] },
+        "approvedByAdmin": { "type": "boolean" },
+        "pricingBase": { "type": "number" },
+        "registeredAt": { "type": "number" }
+      },
+      "required": ["id", "name", "phone", "status", "approvedByAdmin"]
+    },
+    "EscrowOrder": {
+      "title": "EscrowOrder",
+      "description": "A protected escrow marketplace order with 8 lifecycle states",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "orderId": { "type": "string" },
+        "buyerId": { "type": "string" },
+        "sellerId": { "type": "string" },
+        "amount": { "type": "number" },
+        "currency": { "type": "string" },
+        "status": { "type": "string", "enum": ["PAID", "HELD", "SHIPPED", "DELIVERED", "INSPECTION", "RELEASED", "DISPUTED", "REFUNDED"] },
+        "carrierId": { "type": "string" },
+        "carrierName": { "type": "string" },
+        "trackingNumber": { "type": "string" },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["id", "buyerId", "sellerId", "amount", "status", "createdAt"]
+    },
+    "CarrierAgent": {
+      "title": "CarrierAgent",
+      "description": "Delivery courier agent of the shipping company",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "phone": { "type": "string" },
+        "email": { "type": "string" },
+        "avatar": { "type": "string" },
+        "carrierId": { "type": "string" },
+        "carrierName": { "type": "string" },
+        "isVerified": { "type": "boolean" },
+        "totalDeliveriesCompleted": { "type": "number" },
+        "ratingAverage": { "type": "number" },
+        "ratingCount": { "type": "number" },
+        "vehicleType": { "type": "string" },
+        "vehiclePlate": { "type": "string" },
+        "cityCoverage": { "type": "string" },
+        "badges": { "type": "array", "items": { "type": "string" } },
+        "joinedAt": { "type": "number" }
+      },
+      "required": ["id", "name", "carrierId", "carrierName"]
+    },
+    "SecretChat": {
+      "title": "SecretChat",
+      "description": "An end-to-end encrypted secret conversation",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "participants": { "type": "array", "items": { "type": "string" } },
+        "selfDestruct": { "type": "string" },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["id", "participants", "createdAt", "updatedAt"]
+    },
+    "SecretMessage": {
+      "title": "SecretMessage",
+      "description": "An end-to-end encrypted secret chat message with auto-delete lifecycle",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "chatId": { "type": "string" },
+        "participants": { "type": "array", "items": { "type": "string" } },
+        "senderId": { "type": "string" },
+        "receiverId": { "type": "string" },
+        "type": { "type": "string" },
+        "ciphertext": { "type": "string" },
+        "iv": { "type": "string" },
+        "salt": { "type": "string" },
+        "timestamp": { "type": "number" },
+        "expiresAt": { "type": "number" },
+        "burnOnRead": { "type": "boolean" },
+        "isRead": { "type": "boolean" },
+        "selfDestruct": { "type": "string" },
+        "isSecret": { "type": "boolean" }
+      },
+      "required": ["id", "chatId", "senderId", "receiverId", "ciphertext", "iv", "timestamp"]
+    },
+    "DeviceSession": {
+      "title": "DeviceSession",
+      "description": "Active and historical device sessions for account security and revocation",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "deviceName": { "type": "string" },
+        "deviceType": { "type": "string" },
+        "browser": { "type": "string" },
+        "os": { "type": "string" },
+        "ipAddress": { "type": "string" },
+        "location": { "type": "string" },
+        "firstLogin": { "type": "number" },
+        "lastActive": { "type": "number" },
+        "status": { "type": "string" },
+        "isNew": { "type": "boolean" },
+        "isSuspicious": { "type": "boolean" },
+        "acknowledged": { "type": "boolean" },
+        "userAgent": { "type": "string" }
+      },
+      "required": ["id", "userId", "deviceName", "deviceType", "status", "lastActive"]
+    },
+    "SecurityAuditLog": {
+      "title": "SecurityAuditLog",
+      "description": "Audit trails for authentication events, device revocations, and security alerts",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "action": { "type": "string" },
+        "details": { "type": "string" },
+        "deviceName": { "type": "string" },
+        "ipAddress": { "type": "string" },
+        "location": { "type": "string" },
+        "timestamp": { "type": "number" }
+      },
+      "required": ["id", "userId", "action", "details", "timestamp"]
+    },
+    "PromoCode": {
+      "title": "PromoCode",
+      "description": "Seller-created promotional coupon codes for market cart discounts",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "sellerId": { "type": "string" },
+        "sellerName": { "type": "string" },
+        "code": { "type": "string" },
+        "discountType": { "type": "string", "enum": ["percent", "fixed", "free_shipping"] },
+        "discountValue": { "type": "number" },
+        "minOrderAmount": { "type": "number" },
+        "maxUses": { "type": "number" },
+        "usedCount": { "type": "number" },
+        "expiresAt": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["id", "sellerId", "code", "discountType", "discountValue", "isActive", "usedCount", "createdAt"]
+    },
+    "MarketOffer": {
+      "title": "MarketOffer",
+      "description": "Formal buyer negotiation offer bound to direct Escrow checkout upon seller acceptance",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "productId": { "type": "string" },
+        "productTitle": { "type": "string" },
+        "productImage": { "type": "string" },
+        "originalPrice": { "type": "number" },
+        "offeredUnitPrice": { "type": "number" },
+        "quantity": { "type": "number" },
+        "totalOfferedAmount": { "type": "number" },
+        "selectedVariant": { "type": "object" },
+        "variantLabel": { "type": "string" },
+        "note": { "type": "string" },
+        "buyerId": { "type": "string" },
+        "buyerName": { "type": "string" },
+        "buyerPhone": { "type": "string" },
+        "sellerId": { "type": "string" },
+        "sellerName": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "accepted", "rejected", "escrow_paid", "cancelled"] },
+        "escrowTransactionId": { "type": "string" },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["id", "productId", "buyerId", "sellerId", "originalPrice", "offeredUnitPrice", "quantity", "status", "createdAt"]
+    },
+    "ProductQuestion": {
+      "title": "ProductQuestion",
+      "description": "Public product Q&A entries visible to all shoppers",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "productId": { "type": "string" },
+        "sellerId": { "type": "string" },
+        "askerId": { "type": "string" },
+        "askerName": { "type": "string" },
+        "question": { "type": "string" },
+        "answer": { "type": "string" },
+        "answeredById": { "type": "string" },
+        "answeredByName": { "type": "string" },
+        "answeredAt": { "type": "number" },
+        "helpfulVotes": { "type": "array", "items": { "type": "string" } },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["id", "productId", "sellerId", "askerId", "askerName", "question", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "User profiles"
+    },
+    "/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/Message" },
+      "description": "Chat messages"
+    },
+    "/calls/{callId}": {
+      "schema": { "$ref": "#/entities/Call" },
+      "description": "Calls"
+    },
+    "/chats/{chatId}": {
+      "schema": { "$ref": "#/entities/Chat" },
+      "description": "Chats"
+    },
+    "/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/Transaction" },
+      "description": "Transactions"
+    },
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Products"
+    },
+    "/products/{productId}/questions/{questionId}": {
+      "schema": { "$ref": "#/entities/ProductQuestion" },
+      "description": "Public Product Q&A"
+    },
+    "/promo_codes/{promoId}": {
+      "schema": { "$ref": "#/entities/PromoCode" },
+      "description": "Seller promotional coupon codes"
+    },
+    "/market_offers/{offerId}": {
+      "schema": { "$ref": "#/entities/MarketOffer" },
+      "description": "Formal price negotiation offers for Escrow orders"
+    },
+    "/ads/{adId}": {
+      "schema": { "$ref": "#/entities/Ad" },
+      "description": "Ads"
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/Settings" },
+      "description": "Settings"
+    },
+    "/media_files/{mediaId}": {
+      "schema": { "$ref": "#/entities/MediaFile" },
+      "description": "Chunked media files for reliable cross-user sharing"
+    },
+    "/deliveryCarriers/{carrierId}": {
+      "schema": { "$ref": "#/entities/DeliveryCarrier" },
+      "description": "Admin approved delivery carrier records"
+    },
+    "/carrier_agents/{agentId}": {
+      "schema": { "$ref": "#/entities/CarrierAgent" },
+      "description": "Admin managed carrier delivery courier agents"
+    },
+    "/escrowOrders/{orderId}": {
+      "schema": { "$ref": "#/entities/EscrowOrder" },
+      "description": "Escrow orders and disputes"
+    },
+    "/test/{testId}": {
+      "schema": { "$ref": "#/entities/Test" },
+      "description": "Test connection"
+    },
+    "/secret_chats/{chatId}": {
+      "schema": { "$ref": "#/entities/SecretChat" },
+      "description": "End-to-end encrypted secret chats"
+    },
+    "/secret_messages/{messageId}": {
+      "schema": { "$ref": "#/entities/SecretMessage" },
+      "description": "End-to-end encrypted secret messages"
+    },
+    "/users/{userId}/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/DeviceSession" },
+      "description": "Device sessions per user for device control and remote logout"
+    },
+    "/users/{userId}/security_logs/{logId}": {
+      "schema": { "$ref": "#/entities/SecurityAuditLog" },
+      "description": "Audit trails for user security and session events"
+    }
+  }
+}

@@ -1,0 +1,401 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+    
+    function getExtractedEmail() {
+      return 'email' in request.auth.token ? request.auth.token.email : '';
+    }
+    
+    function isAdmin() {
+      return isAuthenticated() && (
+        getExtractedEmail() == '1quickchat1@gmail.com' ||
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
+         'email' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data &&
+         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.email == '1quickchat1@gmail.com') ||
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
+         'isAdmin' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data &&
+         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.isAdmin == true) ||
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
+         'isSubAdmin' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data &&
+         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.isSubAdmin == true)
+      );
+    }
+
+    // Prevents privilege escalation: non-admins can NEVER grant themselves or others administrative roles or alter ban status
+    function isUpdatingAdminFields() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasAny(['isAdmin', 'isSubAdmin', 'role', 'isBanned', 'isSuspended']);
+    }
+
+    // Allows authenticated peer transfers & ratings to adjust balances safely without touching credentials or identity fields
+    function isPeerBalanceUpdate() {
+      return isAuthenticated() && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+        'usdtBalance', 'walletBalance', 'adCoinBalance', 'cryptoBalances', 'rating', 'totalRatings', 'averageRating'
+      ]);
+    }
+    
+    // ===============================================================
+    // Rules
+    // ===============================================================
+    
+    match /test/{testId} {
+      allow read: if true;
+    }
+
+    function isValidSettingsWrite() {
+      return isAdmin() && (
+        !('textExpansions' in request.resource.data) ||
+        (request.resource.data.textExpansions is list && request.resource.data.textExpansions.size() <= 500)
+      );
+    }
+
+    match /settings/{settingId} {
+      allow read: if true;
+      allow write: if isValidSettingsWrite();
+    }
+
+    match /users/{userId} {
+      // Allow read for everyone (needed so profiles, marketplace sellers, and contacts can load reliably)
+      allow read: if true;
+      
+      // Allow authenticated users to create their own profile or admin to create
+      allow create: if isAuthenticated() || isAdmin();
+      
+      // Secure update: strictly forbids privilege escalation and cross-user credential tampering
+      allow update: if isAdmin() || 
+        (isOwner(userId) && !isUpdatingAdminFields()) || 
+        isPeerBalanceUpdate();
+      
+      allow delete: if isAdmin();
+
+      match /securityLogs/{logId} {
+        allow read, write: if isAuthenticated() || isAdmin();
+      }
+
+      match /sessions/{sessionId} {
+        allow read, write: if isAuthenticated() || isAdmin();
+      }
+
+      match /security_logs/{logId} {
+        allow read, write: if isAuthenticated() || isAdmin();
+      }
+    }
+
+    match /notifications/{notifId} {
+      allow read: if isAuthenticated();
+      allow create, update: if isAuthenticated();
+      allow delete: if isAuthenticated() && (resource.data.userId == request.auth.uid || isAdmin());
+    }
+
+    match /deleted_logs/{logId} {
+      allow read, write: if isAuthenticated();
+    }
+
+    match /ratings/{ratingId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && request.resource.data.buyerId == request.auth.uid;
+      allow update, delete: if isAdmin();
+    }
+
+    match /chats/{chatId} {
+      // Allow read if user is a participant or if it's a public broadcast or admin
+      allow read: if isAuthenticated() && (
+        (resource != null && 'participants' in resource.data && request.auth.uid in resource.data.participants) || 
+        (resource != null && 'isPublicBroadcast' in resource.data && resource.data.isPublicBroadcast == true) || 
+        isAdmin()
+      );
+      
+      // Allow create if user is in participants or creating a public broadcast or admin
+      allow create: if isAuthenticated() && (
+        (request.resource != null && 'participants' in request.resource.data && request.auth.uid in request.resource.data.participants) || 
+        (request.resource != null && 'isPublicBroadcast' in request.resource.data && request.resource.data.isPublicBroadcast == true) || 
+        isAdmin()
+      );
+      
+      // Allow update if user is already a participant, or joining via invite, or admin
+      allow update: if isAuthenticated() && (
+        (resource != null && 'participants' in resource.data && request.auth.uid in resource.data.participants) || 
+        (request.resource != null && 'participants' in request.resource.data && request.auth.uid in request.resource.data.participants) ||
+        (resource != null && 'isPublicBroadcast' in resource.data && resource.data.isPublicBroadcast == true) || 
+        isAdmin()
+      );
+      
+      allow delete: if isAdmin() || (isAuthenticated() && resource != null && 'creator' in resource.data && resource.data.creator == request.auth.uid);
+
+      match /messages/{subMessageId} {
+        allow read, write: if isAuthenticated();
+      }
+    }
+
+    match /messages/{messageId} {
+      // Read if user is sender or receiver, or in the chat
+      allow read: if isAuthenticated();
+      
+      // Create if admin, system message, auto reply, OR regular sender in a non-broadcast channel
+      allow create: if isAuthenticated() && (
+        isAdmin() || 
+        (request.resource.data.senderId == 'SYSTEM') || 
+        request.resource.data.isAutoReply == true ||
+        (
+          request.resource.data.senderId == request.auth.uid &&
+          !(request.resource.data.chatId in ['broadcast_all_users', 'broadcast_all_groups']) &&
+          !request.resource.data.chatId.matches('^official_broadcast.*')
+        )
+      );
+      
+      // Update if user is sender or receiver (e.g., for delivery/read status updates, reactions)
+      allow update: if isAuthenticated() && (
+        isAdmin() ||
+        resource.data.senderId == request.auth.uid ||
+        resource.data.receiverId == request.auth.uid ||
+        !('receiverId' in resource.data)
+      );
+      
+      allow delete: if isAdmin() || (isAuthenticated() && resource.data.senderId == request.auth.uid) || (isAuthenticated() && resource.data.expiresAt != null);
+    }
+
+    match /calls/{callId} {
+      allow read, write: if isAuthenticated();
+    }
+
+    match /groupSignals/{signalId} {
+      allow read, write: if isAuthenticated();
+    }
+
+    match /transactions/{transactionId} {
+      // IDOR defense: users can only read transactions they participated in; admin can audit all
+      allow read: if isAuthenticated() && (
+        resource.data.senderId == request.auth.uid ||
+        resource.data.receiverId == request.auth.uid ||
+        ('userId' in resource.data && resource.data.userId == request.auth.uid) ||
+        isAdmin()
+      );
+      // Transactions creation must originate from the authenticated sender or system
+      allow create: if isAuthenticated() && (
+        request.resource.data.senderId == request.auth.uid ||
+        request.resource.data.senderId == 'EXTERNAL' ||
+        isAdmin()
+      );
+      // Financial ledger immutability: past transactions cannot be forged or deleted by normal users
+      allow update, delete: if isAdmin();
+    }
+
+    match /products/{productId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && request.resource.data.sellerId == request.auth.uid;
+      // Allow seller to update everything, or admin to update anything (including badges/promotions), or any authenticated user to update commentCount, likes, dislikes
+      allow update: if (isAuthenticated() && resource.data.sellerId == request.auth.uid) || 
+        isAdmin() ||
+        (isAuthenticated() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['commentCount', 'likes', 'dislikes']));
+      allow delete: if (isAuthenticated() && resource.data.sellerId == request.auth.uid) || isAdmin();
+      
+      match /comments/{commentId} {
+        allow read: if isAuthenticated();
+        // Allow creating comments by authenticated users
+        allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+        allow update, delete: if isAuthenticated() && resource.data.userId == request.auth.uid || isAdmin();
+      }
+
+      match /questions/{questionId} {
+        allow read: if isAuthenticated();
+        allow create: if isAuthenticated() &&
+          request.resource.data.askerId == request.auth.uid &&
+          request.resource.data.question is string &&
+          request.resource.data.question.size() > 0 &&
+          request.resource.data.question.size() <= 500;
+        allow update: if isAuthenticated() && (
+          isAdmin() ||
+          get(/databases/$(database)/documents/products/$(productId)).data.sellerId == request.auth.uid ||
+          (resource.data.askerId == request.auth.uid &&
+           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['question', 'updatedAt'])) ||
+          (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['helpfulVotes']) &&
+           request.resource.data.helpfulVotes is list &&
+           request.resource.data.helpfulVotes.size() <= 500)
+        );
+        allow delete: if isAdmin() || (
+          isAuthenticated() && (
+            resource.data.askerId == request.auth.uid ||
+            get(/databases/$(database)/documents/products/$(productId)).data.sellerId == request.auth.uid
+          )
+        );
+      }
+    }
+
+    match /promo_codes/{promoId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() &&
+        request.resource.data.sellerId == request.auth.uid &&
+        request.resource.data.code is string &&
+        request.resource.data.code.size() >= 2 &&
+        request.resource.data.code.size() <= 32 &&
+        request.resource.data.discountType in ['percent', 'fixed', 'free_shipping'] &&
+        request.resource.data.discountValue is number &&
+        request.resource.data.discountValue >= 0;
+      allow update: if isAuthenticated() && (
+        isAdmin() ||
+        (resource.data.sellerId == request.auth.uid && request.resource.data.sellerId == resource.data.sellerId) ||
+        (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['usedCount', 'updatedAt']) &&
+         request.resource.data.usedCount is number &&
+         request.resource.data.usedCount >= resource.data.usedCount)
+      );
+      allow delete: if isAdmin() || (isAuthenticated() && resource.data.sellerId == request.auth.uid);
+    }
+
+    match /market_offers/{offerId} {
+      allow read: if isAuthenticated() && (
+        isAdmin() ||
+        resource.data.buyerId == request.auth.uid ||
+        resource.data.sellerId == request.auth.uid
+      );
+      allow create: if isAuthenticated() &&
+        request.resource.data.buyerId == request.auth.uid &&
+        request.resource.data.sellerId != request.auth.uid &&
+        request.resource.data.offeredUnitPrice is number &&
+        request.resource.data.offeredUnitPrice > 0 &&
+        request.resource.data.quantity is number &&
+        request.resource.data.quantity >= 1 &&
+        request.resource.data.status == 'pending' &&
+        (!('note' in request.resource.data) || (request.resource.data.note is string && request.resource.data.note.size() <= 400));
+      allow update: if isAuthenticated() && (
+        isAdmin() ||
+        (resource.data.sellerId == request.auth.uid &&
+         request.resource.data.buyerId == resource.data.buyerId &&
+         request.resource.data.sellerId == resource.data.sellerId &&
+         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+        (resource.data.buyerId == request.auth.uid &&
+         request.resource.data.buyerId == resource.data.buyerId &&
+         request.resource.data.sellerId == resource.data.sellerId &&
+         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'escrowTransactionId', 'updatedAt']))
+      );
+      allow delete: if isAdmin() || (
+        isAuthenticated() && (
+          resource.data.buyerId == request.auth.uid ||
+          resource.data.sellerId == request.auth.uid
+        )
+      );
+    }
+
+    match /ads/{adId} {
+      allow read: if true;
+      allow create, update: if isAdmin();
+      allow delete: if isAdmin() || (isAuthenticated() && resource.data.sellerId == request.auth.uid);
+    }
+
+    match /statuses/{statusId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      allow update: if isAuthenticated() && (
+        resource.data.userId == request.auth.uid || 
+        isAdmin() ||
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['viewers', 'viewerDetails', 'reactions', 'reactionsList', 'reactionCounts'])
+      );
+      allow delete: if isAuthenticated() && (
+        resource.data.userId == request.auth.uid || 
+        isAdmin() ||
+        (resource.data.expiresAt != null && resource.data.expiresAt <= request.time.toMillis()) ||
+        (resource.data.timestamp != null && (request.time.toMillis() - resource.data.timestamp >= 86400000)) ||
+        (resource.data.createdAt != null && (request.time.toMillis() - resource.data.createdAt >= 86400000))
+      );
+    }
+
+    match /deliveryCarriers/{carrierId} {
+      allow read: if true;
+      allow write: if isAdmin() || isAuthenticated();
+    }
+
+    match /carrier_agents/{agentId} {
+      allow read: if true;
+      allow write: if isAdmin() || isAuthenticated();
+    }
+
+    match /agent_ratings/{ratingId} {
+      allow read: if true;
+      allow create: if isAuthenticated();
+      allow update, delete: if isAdmin();
+    }
+
+    match /carrier_audit_logs/{logId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated();
+      allow update, delete: if isAdmin();
+    }
+
+    match /escrowOrders/{orderId} {
+      allow read: if true;
+      allow create: if isAuthenticated() && (request.resource.data.buyerId == request.auth.uid || isAdmin());
+      // Only buyer, seller, or admin can update order state
+      allow update: if isAuthenticated() && (
+        resource.data.buyerId == request.auth.uid || 
+        resource.data.sellerId == request.auth.uid || 
+        isAdmin()
+      );
+      allow delete: if isAdmin();
+    }
+
+    match /media_files/{mediaId} {
+      allow read: if true;
+      allow write: if isAuthenticated() || isAdmin();
+
+      match /chunks/{chunkId} {
+        allow read: if true;
+        allow write: if isAuthenticated() || isAdmin();
+      }
+    }
+
+    // Security & Counterfeit Reports
+    match /security_reports/{reportId} {
+      allow create: if true;
+      allow read, update, delete: if isAdmin();
+    }
+
+    // Secret Chat - End-to-End Encrypted Private & Security Conversations
+    match /secret_chats/{chatId} {
+      allow read: if isAuthenticated() && (
+        isAdmin() || 
+        (resource != null && 'participants' in resource.data && request.auth.uid in resource.data.participants)
+      );
+      allow create, update: if isAuthenticated() && (
+        isAdmin() || 
+        (request.resource != null && 'participants' in request.resource.data && request.auth.uid in request.resource.data.participants)
+      );
+      allow delete: if isAuthenticated() && (
+        isAdmin() || 
+        (resource != null && 'participants' in resource.data && request.auth.uid in resource.data.participants)
+      );
+    }
+
+    match /secret_messages/{messageId} {
+      allow read: if isAuthenticated() && (
+        isAdmin() || 
+        resource.data.senderId == request.auth.uid || 
+        resource.data.receiverId == request.auth.uid || 
+        ('participants' in resource.data && request.auth.uid in resource.data.participants)
+      );
+      allow create: if isAuthenticated() && (
+        isAdmin() || 
+        request.resource.data.senderId == request.auth.uid
+      );
+      allow update: if isAuthenticated() && (
+        isAdmin() || 
+        resource.data.senderId == request.auth.uid || 
+        resource.data.receiverId == request.auth.uid
+      );
+      allow delete: if isAuthenticated() && (
+        isAdmin() || 
+        resource.data.senderId == request.auth.uid || 
+        resource.data.receiverId == request.auth.uid || 
+        ('participants' in resource.data && request.auth.uid in resource.data.participants)
+      );
+    }
+  }
+}

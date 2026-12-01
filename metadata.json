@@ -1,0 +1,14 @@
+{
+  "name": "Qchat+",
+  "description": "A modern chat and social messaging application with an integrated QCoin wallet and admin dashboard.",
+  "requestFramePermissions": [
+    "camera",
+    "microphone",
+    "publickey-credentials-get",
+    "publickey-credentials-create",
+    "geolocation"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

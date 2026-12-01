@@ -1,0 +1,11 @@
+{
+  "projectId": "qchat-d30c2",
+  "appId": "1:276024719672:web:7279878997912505ef29cd",
+  "apiKey": "AIzaSyAot2Yh3dgsOwq4EwPRZ6L-fHu9xi7mY7w",
+  "authDomain": "qchat-d30c2.firebaseapp.com",
+  "databaseURL": "https://qchat-d30c2-default-rtdb.firebaseio.com",
+  "firestoreDatabaseId": "(default)",
+  "storageBucket": "qchat-d30c2.firebasestorage.app",
+  "messagingSenderId": "276024719672",
+  "measurementId": ""
+}
